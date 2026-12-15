@@ -4,7 +4,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'לוח שנה – ישיבת נשמת התורה',
   description: 'לוח האירועים של ישיבת נשמת התורה',
-  icons: { icon: '/logo.jpg' },
+  icons: { icon: '/logo.png' },
 };
 
 export const viewport: Viewport = {

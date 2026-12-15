@@ -1,6 +1,6 @@
 'use client';
 
-export const OFFICIAL_LOGO = '/logo.jpg';
+export const OFFICIAL_LOGO = '/logo.png';
 
 export default function Logo({
   onClick,

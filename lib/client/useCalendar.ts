@@ -12,7 +12,8 @@ export interface SettingPatch {
   replace?: boolean;
 }
 
-const POLL_MS = 15_000;
+const POLL_MS = 15_000; // while the live connection is down
+const LIVE_POLL_MS = 300_000; // safety net while live
 
 async function api<T = Record<string, unknown>>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });
@@ -92,6 +93,8 @@ export function useCalendar() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     let cleanup = () => {};
+    let live = false;
+    let lastCheck = Date.now();
     if (url && key) {
       const sb = createClient(url, key, { auth: { persistSession: false } });
       const ch = sb
@@ -100,12 +103,20 @@ export function useCalendar() {
           const rev = Number((payload.new as { revision?: number })?.revision);
           if (rev !== lastRevision.current) refresh();
         })
-        .subscribe();
+        .subscribe((status) => {
+          const wasLive = live;
+          live = status === 'SUBSCRIBED';
+          if (live && !wasLive) checkRevision(); // catch anything missed while offline
+        });
       cleanup = () => {
         sb.removeChannel(ch);
       };
     }
-    const t = setInterval(checkRevision, POLL_MS);
+    const t = setInterval(() => {
+      if (live && Date.now() - lastCheck < LIVE_POLL_MS) return;
+      lastCheck = Date.now();
+      checkRevision();
+    }, POLL_MS);
     const onVis = () => document.visibilityState === 'visible' && checkRevision();
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('online', onVis);
