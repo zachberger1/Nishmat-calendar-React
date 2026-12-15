@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1a2e;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#16213e;stop-opacity:1" />
+    </linearGradient>
+    <radialGradient id="lightGlow" cx="50%" cy="30%" r="50%" fx="50%" fy="30%">
+      <stop offset="0%" style="stop-color:#fca311;stop-opacity:0.2" />
+      <stop offset="100%" style="stop-color:#1a1a2e;stop-opacity:0" />
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#d4af37" />
+      <stop offset="50%" style="stop-color:#f0e68c" />
+      <stop offset="100%" style="stop-color:#b8860b" />
+    </linearGradient>
+  </defs>
+  
+  <rect width="1920" height="1080" fill="url(#bgGrad)" />
+  <circle cx="960" cy="300" r="600" fill="url(#lightGlow)" />
+  
+  <path d="M400 900 C 400 500, 1520 500, 1520 900" fill="none" stroke="#d4af37" stroke-width="4" opacity="0.3" />
+  <path d="M500 950 C 500 600, 1420 600, 1420 950" fill="none" stroke="#d4af37" stroke-width="2" opacity="0.2" />
+  
+  <g fill="url(#goldGrad)">
+    <path d="M960 250 L990 350 L1050 350 L1000 400 L1020 480 L960 430 L900 480 L920 400 L870 350 L930 350 Z" />
+    <rect x="800" y="550" width="320" height="15" rx="5" />
+  </g>
+  
+  <text x="960" y="750" font-family="Arial, sans-serif" font-size="120" font-weight="bold" fill="#fca311" text-anchor="middle" letter-spacing="10">ישיבת נשמת התורה</text>
+  <text x="960" y="880" font-family="Arial, sans-serif" font-size="90" font-weight="normal" fill="#ffffff" text-anchor="middle" letter-spacing="5">ישיבה דחופה</text>
+  
+  <rect x="760" y="920" width="400" height="2" fill="#d4af37" />
+</svg>
