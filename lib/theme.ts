@@ -110,6 +110,8 @@ export const DEFAULT_THEME = {
   fridayBgColor: '#FFFBEB',
   colorShabbatEnabled: true,
   shabbatBgColor: '#F0F7FF',
+  pastelDayCells: true,
+  eventHighlightColor: '#F59E0B',
   categoryColors: {
     'ימים מיוחדים': '#F3E5AB',
     'ימי שנה': '#F7DEC1',
@@ -338,4 +340,11 @@ export function mergeTheme(t: unknown): ThemeSettings {
     categoryLabels: { ...(o.categoryLabels || {}) },
     customClasses: classList(o),
   } as ThemeSettings;
+}
+
+/** Soft pastel colour for a day; neighbouring days (side by side and above/below) always differ. */
+const PASTELS = ['#FDE2E4', '#FFF1C1', '#D8F3DC', '#DBEAFE', '#EDE9FE', '#FCE7F3', '#E0F2FE', '#FEF3C7', '#DCFCE7', '#F3E8FF', '#FFE4E6', '#ECFCCB', '#CFFAFE', '#FAE8FF', '#FEF9C3', '#E0E7FF', '#FFEDD5', '#D1FAE5', '#FBCFE8', '#DDD6FE', '#BBF7D0', '#FED7AA', '#BAE6FD', '#FECDD3', '#D9F99D', '#C7D2FE', '#FDE68A', '#A7F3D0', '#E9D5FF', '#FECACA', '#99F6E4', '#F5D0FE', '#BFDBFE', '#FEF08A', '#E2E8F0'];
+export function pastelFor(iso: string): string {
+  const day = Math.floor(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000);
+  return PASTELS[(((day * 11) % PASTELS.length) + PASTELS.length) % PASTELS.length];
 }

@@ -10,7 +10,7 @@ import type { CalendarEvent, SlotOverride } from '@/lib/types';
 import type { DayCell, MonthCells } from '@/lib/hebrew';
 import { addDaysIso } from '@/lib/hebrew';
 import type { EmptyCellsConfig, ThemeSettings } from '@/lib/theme';
-import { categoryLabel, categoryStyle, fontWeightValue, weekdayNames } from '@/lib/theme';
+import { pastelFor, categoryLabel, categoryStyle, fontWeightValue, weekdayNames } from '@/lib/theme';
 import { dayCellImage, emptyCellImage, eventSizing, slotKey } from '@/lib/board';
 
 const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת קודש'];
@@ -193,7 +193,9 @@ export default function MonthGrid(p: MonthGridProps) {
               const isDragOver = admin && dragOverDate === cell.isoDate;
               const dense = evs.length >= 3;
               let bg = t.dayCellBgColor || '#FFFFFF';
-              if (cell.isShabbat && t.colorShabbatEnabled) bg = t.shabbatBgColor;
+              const hasEv = evs.length > 0 && t.pastelDayCells !== false;
+              if (t.pastelDayCells !== false) bg = pastelFor(cell.isoDate);
+              else if (cell.isShabbat && t.colorShabbatEnabled) bg = t.shabbatBgColor;
               else if (cell.isFriday && t.colorFridayEnabled) bg = t.fridayBgColor;
               const parasha = cell.parashaName ? (t.parashaShowPrefix ? `פרשת ${cell.parashaName}` : cell.parashaName) : null;
               const dayKey = slotKey(`day_${cell.isoDate}`);
@@ -222,7 +224,7 @@ export default function MonthGrid(p: MonthGridProps) {
                   }}
                   onClick={() => t.enableDayClickInspector !== false && setInspect(cell.isoDate)}
                   onDoubleClick={() => admin && p.onNewEventOnDate(cell.isoDate)}
-                  style={{ backgroundColor: isDragOver ? '#EFF6FF' : bg, borderRadius: `${radius}px`, borderColor: isToday ? t.todayBorderColor : undefined }}
+                  style={{ backgroundColor: isDragOver ? '#EFF6FF' : bg, borderRadius: `${radius}px`, borderColor: isToday ? t.todayBorderColor : hasEv && !isDragOver ? t.eventHighlightColor : undefined, borderWidth: hasEv && !isToday && !isDragOver ? '1.5px' : undefined }}
                   className={`calendar-day-cell flex flex-col ${dense ? 'p-1' : 'p-1.5'} min-h-0 min-w-0 overflow-hidden transition-all duration-200 relative group ${t.enableDayClickInspector === false ? '' : 'cursor-pointer'} ${
                     isToday
                       ? pulseToday
@@ -234,6 +236,7 @@ export default function MonthGrid(p: MonthGridProps) {
                   }`}
                 >
                   {isToday && <div aria-hidden="true" style={{ backgroundColor: t.todayBorderColor }} className="absolute inset-x-0 top-0 h-[3px] z-20" />}
+                  {hasEv && !isToday && <span aria-hidden="true" style={{ backgroundColor: t.eventHighlightColor }} className="absolute top-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full z-20" />}
                   {img.src && (
                     <div className="absolute inset-0 overflow-hidden flex items-center justify-center pointer-events-none z-0">
                       <SlotImg src={img.src} opacity={img.opacity} scale={img.scale} fitMode={img.fitMode} />
@@ -474,8 +477,8 @@ export default function MonthGrid(p: MonthGridProps) {
                       aria-current={isToday ? 'date' : undefined}
                       onClick={() => setSelected(cell.isoDate)}
                       style={{
-                        backgroundColor: isSel ? t.headerBarColor : cell.isShabbat && t.colorShabbatEnabled ? t.shabbatBgColor : cell.isFriday && t.colorFridayEnabled ? t.fridayBgColor : t.dayCellBgColor || '#FFFFFF',
-                        borderColor: isToday && !isSel ? t.todayBorderColor : undefined,
+                        backgroundColor: isSel ? t.headerBarColor : t.pastelDayCells !== false ? pastelFor(cell.isoDate) : cell.isShabbat && t.colorShabbatEnabled ? t.shabbatBgColor : cell.isFriday && t.colorFridayEnabled ? t.fridayBgColor : t.dayCellBgColor || '#FFFFFF',
+                        borderColor: isToday && !isSel ? t.todayBorderColor : !isSel && t.pastelDayCells !== false && (p.eventsByDate.get(cell.isoDate) || []).length ? t.eventHighlightColor : undefined,
                       }}
                       className={`min-h-[50px] rounded-xl flex flex-col items-center justify-between py-1 px-0.5 transition-all relative overflow-hidden ${isSel ? 'text-white shadow-sm ring-2 ring-slate-900/15 z-10' : isToday ? 'border-2 text-slate-900 font-bold' : 'border border-slate-200/85 text-slate-800 active:bg-slate-100'}`}
                     >

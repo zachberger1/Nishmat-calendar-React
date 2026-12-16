@@ -635,6 +635,8 @@ export default function DesignPanel({
             {t.colorFridayEnabled && <input type="color" value={t.fridayBgColor} onChange={(e) => set({ fridayBgColor: e.target.value.toUpperCase() })} className="w-10 h-8 rounded border border-slate-300" />}
           </div>
           <div className="flex items-center justify-between gap-2">
+            <Toggle checked={t.pastelDayCells !== false} onChange={(v) => set({ pastelDayCells: v })} label="צבע פסטל שונה לכל יום (עם הדגשה לימים עם אירועים)" />
+            {t.pastelDayCells !== false && <input type="color" title="צבע ההדגשה לימים עם אירועים" value={t.eventHighlightColor || '#F59E0B'} onChange={(e) => set({ eventHighlightColor: e.target.value.toUpperCase() })} className="w-10 h-8 rounded border border-slate-300" />}
             <Toggle checked={t.colorShabbatEnabled} onChange={(v) => set({ colorShabbatEnabled: v })} label="צבע את כל השבתות" />
             {t.colorShabbatEnabled && <input type="color" value={t.shabbatBgColor} onChange={(e) => set({ shabbatBgColor: e.target.value.toUpperCase() })} className="w-10 h-8 rounded border border-slate-300" />}
           </div>
