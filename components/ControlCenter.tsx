@@ -27,8 +27,9 @@ import DesignPanel, { DESIGN_ZONES, type DesignZone } from './DesignPanel';
 import SlideshowManager from './SlideshowManager';
 
 const TABS: { id: ControlTab; label: string }[] = [
-  { id: 'events_ticker', label: 'אירועים וכרוז' },
   { id: 'slideshow', label: 'מצגת שקופיות' },
+  { id: 'poster', label: 'כרזה מעוצבת' },
+  { id: 'events_ticker', label: 'אירועים וכרוז' },
   { id: 'design', label: 'פונט ועיצוב' },
   { id: 'sync_security', label: 'הרשאות ומסכים' },
 ];
@@ -273,8 +274,10 @@ export default function ControlCenter(p: ControlCenterProps) {
             </div>
           )}
 
-          {tab === 'slideshow' && (
+          {(tab === 'slideshow' || tab === 'poster') && (
             <SlideshowManager
+              view={tab === 'poster' ? 'poster' : 'slides'}
+              onOpenPoster={() => setTab('poster')}
               slides={p.slides}
               config={cfg}
               isSlideshowActiveNow={p.isSlideshowActiveNow}

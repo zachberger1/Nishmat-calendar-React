@@ -10,7 +10,7 @@ import { CATEGORIES, categoryLabel, categoryStyle, filterClassList } from '@/lib
 import type { SaveState } from '@/lib/client/useCalendar';
 
 export type ViewMode = 'month' | 'rolling' | 'list' | 'year';
-export type ControlTab = 'events_ticker' | 'slideshow' | 'design' | 'sync_security';
+export type ControlTab = 'events_ticker' | 'slideshow' | 'poster' | 'design' | 'sync_security';
 
 const WEEKDAYS = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'שבת קודש'];
 
@@ -409,7 +409,7 @@ export default function Header(p: HeaderProps) {
       {p.isAdmin && (
         <div className="hidden md:flex bg-white rounded-xl border border-slate-200/90 px-3 py-1.5 items-center justify-between gap-2 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)]">
           <div className="flex items-center gap-2 flex-wrap">
-            <button type="button" onClick={() => p.onOpenControlCenter('events_ticker')} className="min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-2 whitespace-nowrap shadow-xs transition-colors cursor-pointer">
+            <button type="button" onClick={() => p.onOpenControlCenter('slideshow')} className="min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-2 whitespace-nowrap shadow-xs transition-colors cursor-pointer">
               <Settings className="w-4 h-4" />
               <span>ניהול והגדרות</span>
             </button>

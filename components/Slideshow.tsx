@@ -31,8 +31,11 @@ import PosterSlide from './PosterSlide';
 
 const DAY_NAMES = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'שבת קודש'];
 
-function VideoSlide({ slide, paused, fit }: { slide: Slide; paused: boolean; fit: 'contain' | 'cover' }) {
+function VideoSlide({ slide, paused, fit, onDuration }: { slide: Slide; paused: boolean; fit: 'contain' | 'cover'; onDuration?: (seconds: number) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const durCb = useRef(onDuration);
+  durCb.current = onDuration;
   const [failed, setFailed] = useState(false);
   const src = slide.videoUrl || slide.imageDataUrl || '';
   const yt = youtubeId(src);
@@ -51,11 +54,30 @@ function VideoSlide({ slide, paused, fit }: { slide: Slide; paused: boolean; fit
       });
   }, [paused, muted, src]);
 
+  // YouTube reports the video length through its embed API messages.
+  useEffect(() => {
+    if (!yt) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.source !== frameRef.current?.contentWindow || !/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/.test(e.origin)) return;
+      try {
+        const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+        const sec = Number(d?.info?.duration);
+        if (sec > 0) durCb.current?.(sec);
+      } catch {
+        /* not ours */
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [yt]);
+
   if (yt) {
-    const url = `https://www.youtube.com/embed/${encodeURIComponent(yt)}?autoplay=1&mute=${muted ? 1 : 0}&controls=0&loop=1&playlist=${encodeURIComponent(yt)}&rel=0&modestbranding=1&playsinline=1`;
+    const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+    const url = `https://www.youtube.com/embed/${encodeURIComponent(yt)}?autoplay=1&mute=${muted ? 1 : 0}&controls=0&loop=1&playlist=${encodeURIComponent(yt)}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${origin}`;
+    const listen = () => frameRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
     return (
       <div className="relative w-full h-full bg-black overflow-hidden">
-        <iframe src={url} title={slide.title || 'סרטון'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" className="w-full h-full border-0 pointer-events-none select-none scale-[1.02]" />
+        <iframe ref={frameRef} onLoad={listen} src={url} title={slide.title || 'סרטון'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" className="w-full h-full border-0 pointer-events-none select-none scale-[1.02]" />
       </div>
     );
   }
@@ -71,7 +93,7 @@ function VideoSlide({ slide, paused, fit }: { slide: Slide; paused: boolean; fit
   return (
     <div className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden">
       {fit === 'contain' && <video src={src} muted loop playsInline autoPlay aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 brightness-75 pointer-events-none" />}
-      <video ref={ref} src={src} muted={muted} loop playsInline autoPlay onError={() => setFailed(true)} className={`relative z-10 w-full h-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} />
+      <video ref={ref} src={src} muted={muted} loop playsInline autoPlay onLoadedMetadata={(e) => durCb.current?.(e.currentTarget.duration)} onError={() => setFailed(true)} className={`relative z-10 w-full h-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} />
     </div>
   );
 }
@@ -207,7 +229,13 @@ export default function Slideshow({
 
   useEffect(() => setFitOverride(null), [slide?.id]);
 
-  const duration = Math.max(3, slide?.durationSeconds || config.defaultDurationSeconds || 10);
+  // Video slides stay up for the whole video unless set to a fixed time.
+  const [mediaDur, setMediaDur] = useState<Record<string, number>>({});
+  const playFull = slide?.type === 'video' && slide.videoPlayFull !== false;
+  const known = slide ? mediaDur[slide.id] : undefined;
+  const duration = playFull
+    ? known && Number.isFinite(known) ? Math.min(3600, Math.ceil(known) + 1) : Math.max(60, slide?.durationSeconds || 0)
+    : Math.max(3, slide?.durationSeconds || config.defaultDurationSeconds || 10);
 
   // Preload the next image.
   useEffect(() => {
@@ -351,7 +379,7 @@ export default function Slideshow({
           ) : isPoster ? (
             <PosterSlide design={slide.customSlideData || POSTER_TEMPLATES[0].defaultDesign} animateEntrance logoUrl={logoUrl} />
           ) : isVideo ? (
-            <VideoSlide slide={slide} paused={paused} fit={fit} />
+            <VideoSlide slide={slide} paused={paused} fit={fit} onDuration={(sec) => setMediaDur((m) => (m[slide.id] === sec ? m : { ...m, [slide.id]: sec }))} />
           ) : isWeb ? (
             <WebsiteSlide slide={slide} hud={hud} />
           ) : (
@@ -491,11 +519,11 @@ export default function Slideshow({
             <div className="flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-sky-400 ml-0.5" />
               <span className="text-[11px] font-bold text-white/80 ml-1">זמן שקופית:</span>
-              <button type="button" onClick={() => onUpdateSlide(slide.id, { durationSeconds: Math.max(3, duration - 2) })} className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer" title="קצר ב־2 שניות">
+              <button type="button" onClick={() => onUpdateSlide(slide.id, { durationSeconds: Math.max(3, duration - 2), ...(slide.type === 'video' ? { videoPlayFull: false } : {}) })} className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer" title="קצר ב־2 שניות">
                 <Minus className="w-3 h-3" />
               </button>
               <span className="px-2 text-xs font-extrabold text-sky-300 tabular-nums min-w-[44px] text-center">{duration} ש׳</span>
-              <button type="button" onClick={() => onUpdateSlide(slide.id, { durationSeconds: Math.min(600, duration + 2) })} className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer" title="הארך ב־2 שניות">
+              <button type="button" onClick={() => onUpdateSlide(slide.id, { durationSeconds: Math.min(3600, duration + 2), ...(slide.type === 'video' ? { videoPlayFull: false } : {}) })} className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer" title="הארך ב־2 שניות">
                 <Plus className="w-3 h-3" />
               </button>
             </div>

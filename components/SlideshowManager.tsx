@@ -97,6 +97,8 @@ export default function SlideshowManager({
   onBroadcastStopAll,
   onError,
   onToast,
+  view = 'slides',
+  onOpenPoster,
 }: {
   slides: Slide[];
   config: SlideshowConfig;
@@ -110,11 +112,14 @@ export default function SlideshowManager({
   onBroadcastStopAll: () => void;
   onError: (m: string) => void;
   onToast: (m: string) => void;
+  view?: 'slides' | 'poster';
+  onOpenPoster: () => void;
 }) {
-  const [addTab, setAddTab] = useState<AddTab>('poster');
+  const [addTab, setAddTab] = useState<AddTab>('media');
   const [design, setDesign] = useState<CustomSlideDesign>({ ...POSTER_TEMPLATES[0].defaultDesign });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyText, setBusyText] = useState('');
   const [caption, setCaption] = useState('');
   const [links, setLinks] = useState('');
   const [siteUrl, setSiteUrl] = useState('');
@@ -146,12 +151,26 @@ export default function SlideshowManager({
   const uploadFiles = async (files: FileList | File[] | null) => {
     const arr = Array.from(files || []);
     if (!arr.length) return;
-    const bad = arr.find((f) => /\.(pptx|ppsx|ppt)$/i.test(f.name));
-    if (bad) onError('ייבוא PowerPoint עדיין לא נתמך בגרסה זו. ייצאו את המצגת כתמונות (JPG/PNG) והעלו אותן.');
+    const decks = arr.filter((f) => /\.(pptx|ppsx|potx|ppt)$/i.test(f.name));
     const media = arr.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
-    if (!media.length) return;
+    if (!media.length && !decks.length) return;
     setBusy(true);
     const created: Omit<Slide, 'id' | 'sortOrder'>[] = [];
+    for (const deck of decks) {
+      const name = deck.name.replace(/\.[^.]+$/, '');
+      try {
+        const { pptxToImages } = await import('@/lib/pptx');
+        const pages = await pptxToImages(deck, (d, t) => setBusyText(`ממיר את "${name}": שקופית ${Math.min(d + 1, t)} מתוך ${t}...`));
+        for (let k = 0; k < pages.length; k++) {
+          setBusyText(`שומר שקופית ${k + 1} מתוך ${pages.length}...`);
+          const url = await uploadMedia(new File([pages[k].blob], `${name.replace(/[^\w\u0590-\u05FF-]+/g, '_')}_${k + 1}.jpg`, { type: 'image/jpeg' }));
+          created.push({ type: 'image', imageDataUrl: url, title: caption.trim(), subtitle: pages[k].title ? `${name} – ${pages[k].title}` : `${name} (${k + 1})`, fitMode: 'contain' });
+        }
+      } catch (e) {
+        onError(`${deck.name}: ${e instanceof Error ? e.message : 'ייבוא המצגת נכשל'}`);
+      }
+    }
+    setBusyText('');
     for (const f of media) {
       try {
         const url = await uploadMedia(f);
@@ -234,23 +253,9 @@ export default function SlideshowManager({
         </div>
       </div>
 
-      {/* Add slides */}
+      {view === 'poster' ? (
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 border-b border-slate-200">
-          {(
-            [
-              ['poster', 'כרזה מעוצבת'],
-              ['media', 'תמונה / וידאו'],
-              ['live', 'לוח חי / אתר'],
-            ] as [AddTab, string][]
-          ).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setAddTab(k)} className={`min-h-[38px] rounded-lg text-xs font-extrabold cursor-pointer ${addTab === k ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}>
-              {l}
-            </button>
-          ))}
-        </div>
-
-        {addTab === 'poster' && (
+        {(
           <div className="p-3 grid gap-3 lg:grid-cols-2">
             <div className="space-y-2">
               {editingId && (
@@ -338,7 +343,142 @@ export default function SlideshowManager({
             </div>
           </div>
         )}
+      </div>
+      ) : (
+      <>
+      {/* Slide list */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-xs font-extrabold text-slate-800">מה יוצג במצגת:</span>
+          <div className="flex gap-1">
+            <button type="button" onClick={() => onSaveSlides(sorted.map((s) => ({ ...s, enabled: true })))} className="h-7 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-bold text-emerald-800 cursor-pointer">
+              סמן הכל ✓
+            </button>
+            <button type="button" onClick={() => onSaveSlides(sorted.map((s) => ({ ...s, enabled: false })))} className="h-7 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
+              בטל הכל ✕
+            </button>
+          </div>
+        </div>
+        {sorted.length === 0 && <p className="text-xs text-slate-500 font-medium py-4 text-center">אין עדיין שקופיות. הוסיפו כרזה, תמונה או לוח חי למעלה.</p>}
+        <ul className="space-y-1.5">
+          {sorted.map((s, k) => {
+            const on = s.enabled !== false;
+            return (
+              <li key={s.id} className={`flex items-center gap-2 rounded-xl border p-1.5 ${on ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50 opacity-70'}`}>
+                <div className="flex flex-col items-center shrink-0">
+                  <button type="button" onClick={() => reorder(s.id, 0)} title="העבר ישר להתחלה (ראשון)" className="text-slate-400 hover:text-slate-800 cursor-pointer">
+                    <ChevronsUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button type="button" onClick={() => reorder(s.id, k - 1)} title="הזז שלב אחד למעלה" className="text-slate-400 hover:text-slate-800 cursor-pointer">
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="text-[10px] font-extrabold tabular-nums text-slate-600">{k + 1}</span>
+                  <button type="button" onClick={() => reorder(s.id, k + 1)} title="הזז שלב אחד למטה" className="text-slate-400 hover:text-slate-800 cursor-pointer">
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button type="button" onClick={() => reorder(s.id, sorted.length)} title="העבר ישר לסוף (אחרון)" className="text-slate-400 hover:text-slate-800 cursor-pointer">
+                    <ChevronsDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <button type="button" onClick={() => onPreview(s.id)} title="לחץ להצגת שקופית זו עכשיו לעצמך בלבד" className="w-28 aspect-video rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100 cursor-pointer">
+                  <Thumb s={s} logoUrl={logoUrl} />
+                </button>
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center gap-1">
+                    <span className="text-slate-500 shrink-0">{typeIcon(s)}</span>
+                    {s.type === 'live_calendar' ? (
+                      <select value={s.calendarScope || 'current_month'} onChange={(e) => update(s, { calendarScope: e.target.value as Slide['calendarScope'] })} className="h-7 rounded-lg border border-slate-200 text-xs font-bold px-1.5">
+                        {Object.entries(SCOPE_LABEL).map(([v, l]) => (
+                          <option key={v} value={v}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input defaultValue={s.title || ''} key={`t-${s.id}-${s.title}`} onBlur={(e) => e.target.value !== (s.title || '') && update(s, { title: e.target.value })} placeholder="ללא שם / ללא כיתוב (אופציונלי)..." className="flex-1 min-w-0 h-7 rounded-lg border border-slate-200 px-2 text-xs font-bold" />
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {s.type === 'video' && (
+                      <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 cursor-pointer" title="הסרטון יוצג עד סופו, בלי קשר לזמן ההצגה">
+                        <input type="checkbox" checked={s.videoPlayFull !== false} onChange={(e) => update(s, { videoPlayFull: e.target.checked })} />
+                        עד סוף הסרטון
+                      </label>
+                    )}
+                    {!(s.type === 'video' && s.videoPlayFull !== false) && (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-600" title="זמן הצגה בשניות">
+                      <Clock className="w-3 h-3" />
+                      <input type="number" min={3} max={3600} defaultValue={s.durationSeconds || config.defaultDurationSeconds} key={`d-${s.id}-${s.durationSeconds}`} onBlur={(e) => update(s, { durationSeconds: Math.max(3, Math.min(3600, Number(e.target.value) || 10)) })} className="w-12 h-6 rounded border border-slate-200 px-1 text-[11px] tabular-nums" />
+                    </span>
+                    )}
+                    <select value={s.transitionEffect || 'default'} onChange={(e) => update(s, { transitionEffect: e.target.value })} className="h-6 rounded border border-slate-200 text-[11px] font-bold px-1">
+                      {SLIDE_TRANSITIONS.map(([v, l]) => (
+                        <option key={v} value={v}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                    {s.type === 'video' && (
+                      <button type="button" onClick={() => update(s, { videoMuted: s.videoMuted === false })} className="h-6 px-1.5 rounded border border-slate-200 text-[11px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
+                        {s.videoMuted === false ? <Volume2 className="w-3 h-3 text-emerald-600" /> : <VolumeX className="w-3 h-3 text-amber-600" />}
+                        {s.videoMuted === false ? 'קול' : 'מושתק'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1 shrink-0">
+                  <button type="button" onClick={() => update(s, { enabled: !on })} title={on ? 'פעיל — יוצג במצגת (✓)' : 'כבוי — לא יוצג במצגת (✕)'} className={`h-7 px-2 rounded-lg text-[11px] font-extrabold cursor-pointer ${on ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                    {on ? 'פעיל' : 'מוסתר'}
+                  </button>
+                  {s.type === 'custom_slide' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenPoster();
+                        setEditingId(s.id);
+                        setDesign({ ...(s.customSlideData || POSTER_TEMPLATES[0].defaultDesign) });
+                      }}
+                      title="ערוך את הטקסט, הצבעים והעיצוב של כרזה זו"
+                      className="h-7 px-2 rounded-lg bg-blue-50 text-blue-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      ערוך כרזה
+                    </button>
+                  )}
+                  <div className="flex gap-1">
+                    <button type="button" onClick={() => {
+                        const { id: _id, sortOrder: _so, ...rest } = s;
+                        void _id;
+                        void _so;
+                        add([rest]);
+                      }} title="שכפל שקופית" className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer">
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" onClick={() => onDeleteSlide(s.id)} title="מחק שקופית" className="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 flex items-center justify-center cursor-pointer">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
 
+      {/* Add slides */}
+      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 border-b border-slate-200">
+          {(
+            [
+              ['poster', '+ כרזה מעוצבת'],
+              ['media', 'תמונה / וידאו'],
+              ['live', 'לוח חי / אתר'],
+            ] as [AddTab, string][]
+          ).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => (k === 'poster' ? onOpenPoster() : setAddTab(k))} className={`min-h-[38px] rounded-lg text-xs font-extrabold cursor-pointer ${addTab === k ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}>
+              {l}
+            </button>
+          ))}
+        </div>
         {addTab === 'media' && (
           <div className="p-3 space-y-3">
             <div
@@ -356,8 +496,8 @@ export default function SlideshowManager({
               className={`rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${dragOver ? 'border-blue-600 bg-blue-50' : 'border-slate-300 hover:border-blue-500 bg-slate-50'}`}
             >
               {busy ? <LoaderCircle className="w-6 h-6 mx-auto animate-spin text-blue-600" /> : <Upload className="w-6 h-6 mx-auto text-slate-500" />}
-              <p className="text-xs font-bold text-slate-700 mt-2">גררו לכאן קבצי תמונה או וידאו — כל קובץ יישמר אוטומטית בשרת להקרנה בכל המסכים.</p>
-              <input ref={fileRef} type="file" multiple accept="image/*,video/mp4,video/webm" className="hidden" onChange={(e) => uploadFiles(e.target.files)} />
+              <p className="text-xs font-bold text-slate-700 mt-2">גררו לכאן תמונות, סרטונים או מצגת PowerPoint (.pptx) — כל קובץ יישמר אוטומטית בשרת להקרנה בכל המסכים.</p>
+              <input ref={fileRef} type="file" multiple accept="image/*,video/mp4,video/webm,.pptx,.ppsx,.potx,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="hidden" onChange={(e) => uploadFiles(e.target.files)} />
             </div>
             <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="כיתוב משותף לקבצים שתעלו עכשיו (לא חובה — השאר ריק להצגה נקייה)..." className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
             <label className="block text-xs font-bold text-slate-700">
@@ -412,116 +552,6 @@ export default function SlideshowManager({
         )}
       </div>
 
-      {/* Slide list */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs font-extrabold text-slate-800">מה יוצג במצגת:</span>
-          <div className="flex gap-1">
-            <button type="button" onClick={() => onSaveSlides(sorted.map((s) => ({ ...s, enabled: true })))} className="h-7 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-bold text-emerald-800 cursor-pointer">
-              סמן הכל ✓
-            </button>
-            <button type="button" onClick={() => onSaveSlides(sorted.map((s) => ({ ...s, enabled: false })))} className="h-7 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
-              בטל הכל ✕
-            </button>
-          </div>
-        </div>
-        {sorted.length === 0 && <p className="text-xs text-slate-500 font-medium py-4 text-center">אין עדיין שקופיות. הוסיפו כרזה, תמונה או לוח חי למעלה.</p>}
-        <ul className="space-y-1.5">
-          {sorted.map((s, k) => {
-            const on = s.enabled !== false;
-            return (
-              <li key={s.id} className={`flex items-center gap-2 rounded-xl border p-1.5 ${on ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50 opacity-70'}`}>
-                <div className="flex flex-col items-center shrink-0">
-                  <button type="button" onClick={() => reorder(s.id, 0)} title="העבר ישר להתחלה (ראשון)" className="text-slate-400 hover:text-slate-800 cursor-pointer">
-                    <ChevronsUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button type="button" onClick={() => reorder(s.id, k - 1)} title="הזז שלב אחד למעלה" className="text-slate-400 hover:text-slate-800 cursor-pointer">
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[10px] font-extrabold tabular-nums text-slate-600">{k + 1}</span>
-                  <button type="button" onClick={() => reorder(s.id, k + 1)} title="הזז שלב אחד למטה" className="text-slate-400 hover:text-slate-800 cursor-pointer">
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </button>
-                  <button type="button" onClick={() => reorder(s.id, sorted.length)} title="העבר ישר לסוף (אחרון)" className="text-slate-400 hover:text-slate-800 cursor-pointer">
-                    <ChevronsDown className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <button type="button" onClick={() => onPreview(s.id)} title="לחץ להצגת שקופית זו עכשיו לעצמך בלבד" className="w-28 aspect-video rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100 cursor-pointer">
-                  <Thumb s={s} logoUrl={logoUrl} />
-                </button>
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-center gap-1">
-                    <span className="text-slate-500 shrink-0">{typeIcon(s)}</span>
-                    {s.type === 'live_calendar' ? (
-                      <select value={s.calendarScope || 'current_month'} onChange={(e) => update(s, { calendarScope: e.target.value as Slide['calendarScope'] })} className="h-7 rounded-lg border border-slate-200 text-xs font-bold px-1.5">
-                        {Object.entries(SCOPE_LABEL).map(([v, l]) => (
-                          <option key={v} value={v}>
-                            {l}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input defaultValue={s.title || ''} key={`t-${s.id}-${s.title}`} onBlur={(e) => e.target.value !== (s.title || '') && update(s, { title: e.target.value })} placeholder="ללא שם / ללא כיתוב (אופציונלי)..." className="flex-1 min-w-0 h-7 rounded-lg border border-slate-200 px-2 text-xs font-bold" />
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 flex-wrap">
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-600" title="זמן הצגה בשניות">
-                      <Clock className="w-3 h-3" />
-                      <input type="number" min={3} max={600} defaultValue={s.durationSeconds || config.defaultDurationSeconds} key={`d-${s.id}-${s.durationSeconds}`} onBlur={(e) => update(s, { durationSeconds: Math.max(3, Math.min(600, Number(e.target.value) || 10)) })} className="w-12 h-6 rounded border border-slate-200 px-1 text-[11px] tabular-nums" />
-                    </span>
-                    <select value={s.transitionEffect || 'default'} onChange={(e) => update(s, { transitionEffect: e.target.value })} className="h-6 rounded border border-slate-200 text-[11px] font-bold px-1">
-                      {SLIDE_TRANSITIONS.map(([v, l]) => (
-                        <option key={v} value={v}>
-                          {l}
-                        </option>
-                      ))}
-                    </select>
-                    {s.type === 'video' && (
-                      <button type="button" onClick={() => update(s, { videoMuted: s.videoMuted === false })} className="h-6 px-1.5 rounded border border-slate-200 text-[11px] font-bold inline-flex items-center gap-0.5 cursor-pointer">
-                        {s.videoMuted === false ? <Volume2 className="w-3 h-3 text-emerald-600" /> : <VolumeX className="w-3 h-3 text-amber-600" />}
-                        {s.videoMuted === false ? 'קול' : 'מושתק'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1 shrink-0">
-                  <button type="button" onClick={() => update(s, { enabled: !on })} title={on ? 'פעיל — יוצג במצגת (✓)' : 'כבוי — לא יוצג במצגת (✕)'} className={`h-7 px-2 rounded-lg text-[11px] font-extrabold cursor-pointer ${on ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                    {on ? 'פעיל' : 'מוסתר'}
-                  </button>
-                  {s.type === 'custom_slide' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAddTab('poster');
-                        setEditingId(s.id);
-                        setDesign({ ...(s.customSlideData || POSTER_TEMPLATES[0].defaultDesign) });
-                      }}
-                      title="ערוך את הטקסט, הצבעים והעיצוב של כרזה זו"
-                      className="h-7 px-2 rounded-lg bg-blue-50 text-blue-800 text-[11px] font-bold cursor-pointer"
-                    >
-                      ערוך כרזה
-                    </button>
-                  )}
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => {
-                        const { id: _id, sortOrder: _so, ...rest } = s;
-                        void _id;
-                        void _so;
-                        add([rest]);
-                      }} title="שכפל שקופית" className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer">
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                    <button type="button" onClick={() => onDeleteSlide(s.id)} title="מחק שקופית" className="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 flex items-center justify-center cursor-pointer">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-
       {/* Timing and schedule */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-3 text-xs">
         <div className="font-extrabold text-slate-800">אנימציות ותזמון</div>
@@ -537,7 +567,7 @@ export default function SlideshowManager({
         </label>
         <div className="flex items-center gap-2 flex-wrap font-bold text-slate-700">
           זמן ברירת מחדל:
-          <input type="number" min={3} max={600} value={config.defaultDurationSeconds} onChange={(e) => onPatchConfig({ defaultDurationSeconds: Math.max(3, Math.min(600, Number(e.target.value) || 10)) })} className="w-16 h-8 rounded-lg border border-slate-300 px-2 tabular-nums" />
+          <input type="number" min={3} max={600} value={config.defaultDurationSeconds} onChange={(e) => onPatchConfig({ defaultDurationSeconds: Math.max(3, Math.min(3600, Number(e.target.value) || 10)) })} className="w-16 h-8 rounded-lg border border-slate-300 px-2 tabular-nums" />
           שניות
           <button type="button" onClick={() => onSaveSlides(sorted.map((s) => ({ ...s, durationSeconds: config.defaultDurationSeconds })))} className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 cursor-pointer">
             החל על כל השקופיות
@@ -591,10 +621,12 @@ export default function SlideshowManager({
           )}
         </div>
       </div>
+      </>
+      )}
       {busy && (
         <div className="fixed bottom-4 left-4 z-[80] rounded-xl bg-slate-900 text-white text-xs font-bold px-3 py-2 inline-flex items-center gap-2">
           <LoaderCircle className="w-4 h-4 animate-spin" />
-          מעלה קבצים...
+          {busyText || 'מעלה קבצים...'}
           <X className="w-3 h-3 opacity-0" />
         </div>
       )}

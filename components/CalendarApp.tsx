@@ -619,7 +619,7 @@ export default function CalendarApp() {
       refreshing={refreshing}
       isFullscreen={isFullscreen}
       onToggleFullscreen={toggleFullscreen}
-      onHiddenPinTrigger={() => (isAdmin ? openControl('events_ticker') : setPinOpen(true))}
+      onHiddenPinTrigger={() => (isAdmin ? openControl('slideshow') : setPinOpen(true))}
       slidesCount={slides.length}
       activeSlidesCount={activeSlides.length}
       broadcastActive={broadcastActive}

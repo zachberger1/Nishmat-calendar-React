@@ -45,6 +45,8 @@ export interface Slide {
   imageDataUrl?: string;
   videoUrl?: string;
   videoMuted?: boolean;
+  /** Video slides: stay on screen for the whole video (default true). */
+  videoPlayFull?: boolean;
   websiteUrl?: string;
   calendarScope?: 'current_month' | 'next_month' | 'upcoming_weeks';
   customSlideData?: CustomSlideDesign;
