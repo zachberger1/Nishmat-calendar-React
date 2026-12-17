@@ -4,3 +4,5 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # The PIN is only checked on the server; short PINs like 9999 match unrelated numbers in the build.
+  SECRETS_SCAN_OMIT_KEYS = "ADMIN_PIN"
