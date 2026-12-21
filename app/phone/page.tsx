@@ -3,7 +3,9 @@ import PhoneApp from '@/components/PhoneApp';
 
 export const metadata: Metadata = {
   title: 'לוח למורים – ישיבת נשמת התורה',
-  appleWebApp: { capable: true, title: 'לוח הישיבה' },
+  manifest: '/phone.webmanifest',
+  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'נשמת התורה' },
 };
 
 export const viewport: Viewport = {
