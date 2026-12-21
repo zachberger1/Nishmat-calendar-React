@@ -498,7 +498,7 @@ export default function EventEditor({
       onClose();
     }
   };
-  const classes = classList(theme);
+  const classes = Array.from(new Set([...classList(theme), 'שיעור א1', 'שיעור א2']));
   const hebStart = startDate ? hebrewDateLabel(startDate) : '';
   const estimate = important ? parseEventTime(timeOfDay) : null;
 
