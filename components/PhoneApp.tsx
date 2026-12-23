@@ -1,28 +1,20 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, List, LoaderCircle, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, List, LoaderCircle, MessageCircle, Users, WifiOff, X } from 'lucide-react';
 import { useCalendar } from '@/lib/client/useCalendar';
+import { useOfflineCopy } from '@/lib/client/useOfflineCopy';
 import { groupByDate } from '@/lib/board';
 import { ALL_GRADES, GRADES, matchesGrade } from '@/lib/grades';
-import { GREG_MONTHS, gregorianSpan, hebrewDateLabel, hebrewOf, isoToDate, monthCells, monthLabel, stepMonth, toIso } from '@/lib/hebrew';
+import { gregorianSpan, hebrewDateLabel, hebrewOf, isoToDate, monthCells, monthLabel, stepMonth, toIso } from '@/lib/hebrew';
+import { dayTitle, eventWhatsapp, googleEventUrl, gradeCode, shortDate, weekWhatsapp } from '@/lib/share';
 import { categoryStyle, mergeTheme, pastelFor } from '@/lib/theme';
 import type { CalendarEvent } from '@/lib/types';
 
 const PREFS_KEY = 'nishmat_phone_prefs_v1';
-const WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const WEEKDAYS_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const GREEN = '#0f3d2e';
 
-const shortDate = (iso: string) => {
-  const d = isoToDate(iso);
-  return `${d.getDate()} ב${GREG_MONTHS[d.getMonth()]}`;
-};
-const dayTitle = (iso: string) => {
-  const w = isoToDate(iso).getDay();
-  return w === 6 ? 'שבת' : `יום ${WEEKDAYS[w]}`;
-};
-
-function EventCard({ e, colors }: { e: CalendarEvent; colors?: Record<string, string> }) {
+function EventCard({ e, colors, onAdd }: { e: CalendarEvent; colors?: Record<string, string>; onAdd: (e: CalendarEvent) => void }) {
   const st = categoryStyle(e.category, colors);
   return (
     <div style={{ borderInlineStartColor: st.badgeBg }} className="rounded-xl bg-white border border-slate-200 border-s-[5px] px-3 py-2.5">
@@ -42,7 +34,80 @@ function EventCard({ e, colors }: { e: CalendarEvent; colors?: Record<string, st
           </span>
         )}
       </div>
+      <div className="mt-1.5 -mb-1 flex flex-wrap gap-x-4 text-[13px] font-bold text-emerald-800">
+        <button type="button" onClick={() => onAdd(e)} aria-label={`הוספה ליומן: ${e.title}`} className="min-h-11 inline-flex items-center gap-1.5">
+          <CalendarPlus className="w-4 h-4" aria-hidden="true" />
+          הוספה ליומן
+        </button>
+        <a href={eventWhatsapp(e)} target="_blank" rel="noopener noreferrer" aria-label={`שיתוף ב-WhatsApp: ${e.title}`} className="min-h-11 inline-flex items-center gap-1.5">
+          <MessageCircle className="w-4 h-4" aria-hidden="true" />
+          שיתוף ב-WhatsApp
+        </a>
+      </div>
     </div>
+  );
+}
+
+const SHEET_BTN = 'w-full min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-[15px] font-bold flex items-center justify-center';
+
+/** "Add to calendar" choices: one event, or a live subscription to the whole schedule of a grade. */
+function CalendarSheet({ target, grade, onClose }: { target: CalendarEvent | 'all'; grade: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [copied, setCopied] = useState<'' | 'ok' | 'failed'>('');
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
+  const feed = `${location.host}/api/calendar?grade=${gradeCode(grade)}`;
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(`https://${feed}`))
+      .then(() => setCopied('ok'), () => setCopied('failed'));
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(ev) => ev.target === ev.currentTarget && onClose()}
+      aria-labelledby="cal-sheet-title"
+      className="fixed m-0 mx-auto mt-auto sm:my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-slate-50 p-0 text-slate-900 backdrop:bg-black/50"
+    >
+      <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <h2 id="cal-sheet-title" className="min-w-0 pt-2 text-lg font-extrabold leading-snug break-words">
+            {target === 'all' ? `הוספת הלוח ליומן – ${grade === ALL_GRADES ? grade : `שיעור ${grade}`}` : target.title}
+          </h2>
+          <button type="button" onClick={onClose} aria-label="סגירה" className="w-11 h-11 shrink-0 flex items-center justify-center">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        {target === 'all' ? (
+          <>
+            <p className="text-sm font-semibold text-slate-600">הלוח יופיע ביומן שלכם ויתעדכן לבד כשיש שינויים. העדכון עשוי לקחת כמה שעות.</p>
+            <a href={`webcal://${feed}`} className={SHEET_BTN}>
+              יומן Apple (אייפון)
+            </a>
+            <a href={`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(`webcal://${feed}`)}`} target="_blank" rel="noopener noreferrer" className={SHEET_BTN}>
+              יומן Google
+            </a>
+            <p className="text-sm font-semibold text-slate-600">ביומן Google מומלץ לעשות זאת פעם אחת מהמחשב, ואז הלוח יופיע גם בטלפון.</p>
+            <button type="button" onClick={copy} className={SHEET_BTN}>
+              העתקת קישור ליומן
+            </button>
+            <p role="status" className="text-sm font-bold text-emerald-800 break-words">
+              {copied === 'ok' ? 'הקישור הועתק' : copied === 'failed' ? <span dir="ltr">{`https://${feed}`}</span> : ''}
+            </p>
+          </>
+        ) : (
+          <>
+            <a href={googleEventUrl(target)} target="_blank" rel="noopener noreferrer" className={SHEET_BTN}>
+              יומן Google
+            </a>
+            <a href={`/api/calendar?id=${encodeURIComponent(target.id)}`} className={SHEET_BTN}>
+              יומן Apple או יומן אחר
+            </a>
+          </>
+        )}
+      </div>
+    </dialog>
   );
 }
 
@@ -52,7 +117,9 @@ function EventCard({ e, colors }: { e: CalendarEvent; colors?: Record<string, st
  * From 1024px: event names inside the day cells.
  */
 export default function PhoneApp() {
-  const { state, error, refresh } = useCalendar();
+  const { state: live, error, refresh } = useCalendar();
+  const { data: state, online } = useOfflineCopy(live);
+  const [adding, setAdding] = useState<CalendarEvent | 'all' | null>(null);
   const [today, setToday] = useState(() => toIso(new Date()));
   const [view, setView] = useState<'month' | 'list'>('month');
   const [grade, setGrade] = useState<string>(ALL_GRADES);
@@ -134,6 +201,23 @@ export default function PhoneApp() {
     const inThisMonth = now.hYear === m.hYear && now.hMonth === m.hMonth;
     setSelected(inThisMonth ? today : monthCells(m.hYear, m.hMonth).find(Boolean)!.isoDate);
   };
+  const offline = !online || (!live && !!error);
+  const week = weekWhatsapp(events, today, grade, `${location.origin}/phone`);
+  const actionBtn = 'flex-1 min-h-11 px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold inline-flex items-center justify-center gap-1.5';
+  const actions = (
+    <div className="flex flex-wrap gap-2">
+      {week ? (
+        <a href={week} target="_blank" rel="noopener noreferrer" className={actionBtn}>
+          <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          שיתוף השבוע ב-WhatsApp
+        </a>
+      ) : null}
+      <button type="button" onClick={() => setAdding('all')} className={actionBtn}>
+        <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+        הוספת הלוח ליומן
+      </button>
+    </div>
+  );
   const selectedCell = cells.find((c) => c?.isoDate === selected);
   const selectedEvents = byDate.get(selected) || [];
 
@@ -171,6 +255,12 @@ export default function PhoneApp() {
       </header>
 
       <div className="mx-auto max-w-7xl px-3 sm:px-5 pt-3 lg:pt-5">
+        {offline && (
+          <p role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-bold">
+            <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+            אין חיבור. מוצג הלוח שנשמר ב-{new Date(state.savedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}
+          </p>
+        )}
         {view === 'month' ? (
           <div className="sm:grid sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22rem] sm:gap-5 sm:items-start">
             <div>
@@ -242,9 +332,10 @@ export default function PhoneApp() {
                 <p className="text-sm font-bold text-emerald-800">{[selectedCell.parashaName && `פרשת ${selectedCell.parashaName}`, selectedCell.holidayLabel].filter(Boolean).join(' · ')}</p>
               )}
               {selectedEvents.map((e) => (
-                <EventCard key={e.id} e={e} colors={theme.categoryColors} />
+                <EventCard key={e.id} e={e} colors={theme.categoryColors} onAdd={setAdding} />
               ))}
               {!selectedEvents.length && <p className="rounded-xl bg-white border border-slate-200 px-3 py-4 text-center text-sm font-semibold text-slate-600">אין אירועים ביום זה</p>}
+              <div className="pt-2">{actions}</div>
             </section>
           </div>
         ) : (
@@ -255,7 +346,8 @@ export default function PhoneApp() {
                 {showPast ? 'הסתר אירועים שעברו' : 'הצג אירועים שעברו'}
               </button>
             </div>
-            <div className="mt-3 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 items-start">
+            <div className="mt-2">{actions}</div>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 items-start">
               {groups.map(([day, list]) => (
                 <section key={day} className="min-w-0 space-y-2">
                   <h3 className="flex flex-wrap items-center gap-x-2 text-[15px] font-extrabold">
@@ -268,7 +360,7 @@ export default function PhoneApp() {
                     )}
                   </h3>
                   {list.map((e) => (
-                    <EventCard key={e.id} e={e} colors={theme.categoryColors} />
+                    <EventCard key={e.id} e={e} colors={theme.categoryColors} onAdd={setAdding} />
                   ))}
                 </section>
               ))}
@@ -277,6 +369,7 @@ export default function PhoneApp() {
           </>
         )}
       </div>
+      {adding && <CalendarSheet target={adding} grade={grade} onClose={() => setAdding(null)} />}
     </main>
   );
 }
