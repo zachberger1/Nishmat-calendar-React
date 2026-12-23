@@ -46,7 +46,11 @@ function EventCard({ e, colors }: { e: CalendarEvent; colors?: Record<string, st
   );
 }
 
-/** Read-only calendar for teachers' phones: month or list, filtered by grade. */
+/**
+ * Read-only calendar for teachers: month or list, filtered by grade.
+ * Phones: one column. From 640px (tablets, sideways phones): day details beside the month.
+ * From 1024px: event names inside the day cells.
+ */
 export default function PhoneApp() {
   const { state, error, refresh } = useCalendar();
   const [today, setToday] = useState(() => toIso(new Date()));
@@ -135,16 +139,15 @@ export default function PhoneApp() {
 
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900 pb-10" style={{ fontFamily: "'Assistant','Heebo',sans-serif" }}>
-      <header style={{ backgroundColor: GREEN }} className="sticky top-0 z-30 text-white pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto max-w-xl px-4 pt-3 pb-3 space-y-3">
-          <div className="flex items-center justify-between gap-3">
+      <header style={{ backgroundColor: GREEN }} className="sticky top-0 z-30 text-white pt-[env(safe-area-inset-top)] [@media(max-height:500px)]:static">
+        <div className="mx-auto max-w-7xl px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-3 [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:gap-y-2">
             <div className="min-w-0">
-              <h1 className="text-lg font-extrabold leading-tight">ישיבת נשמת התורה</h1>
+              <h1 className="text-lg lg:text-xl font-extrabold leading-tight">ישיבת נשמת התורה</h1>
               <p className="text-[13px] font-semibold text-emerald-100">
                 {dayTitle(today)}, {hebrewDateLabel(today)}
               </p>
             </div>
-            <div role="group" aria-label="תצוגה" className="flex rounded-xl bg-white/15 p-1 shrink-0">
+            <div role="group" aria-label="תצוגה" className="flex rounded-xl bg-white/15 p-1 shrink-0 md:order-3">
               {(
                 [
                   ['month', 'לוח', CalendarDays],
@@ -152,15 +155,14 @@ export default function PhoneApp() {
                 ] as const
               ).map(([k, label, Icon]) => (
                 <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)} className={`min-h-10 px-3 rounded-lg text-sm font-bold inline-flex items-center gap-1.5 ${view === k ? 'bg-white text-slate-900' : 'text-white'}`}>
-                  <Icon className="w-4 h-4" aria-hidden="true" />
+                  <Icon className="w-4 h-4 max-[339px]:hidden" aria-hidden="true" />
                   {label}
                 </button>
               ))}
             </div>
-          </div>
-          <div role="group" aria-label="סינון לפי כיתה" className="flex gap-1.5">
+          <div role="group" aria-label="סינון לפי כיתה" className="flex flex-wrap gap-1.5 max-[339px]:gap-1 basis-full md:order-2 md:basis-auto md:flex-1 md:max-w-xl">
             {[ALL_GRADES, ...GRADES].map((g) => (
-              <button key={g} type="button" aria-pressed={grade === g} onClick={() => setGrade(g)} className={`min-h-10 rounded-xl text-sm font-bold whitespace-nowrap ${g === ALL_GRADES ? 'px-3 shrink-0' : 'flex-1 min-w-0'} ${grade === g ? 'bg-amber-300 text-slate-900' : 'bg-white/15 text-white'}`}>
+              <button key={g} type="button" aria-pressed={grade === g} onClick={() => setGrade(g)} className={`min-h-10 rounded-xl text-sm font-bold whitespace-nowrap ${g === ALL_GRADES ? 'px-3 max-[339px]:px-2 shrink-0' : 'flex-1 min-w-8'} ${grade === g ? 'bg-amber-300 text-slate-900' : 'bg-white/15 text-white'}`}>
                 {g}
               </button>
             ))}
@@ -168,9 +170,10 @@ export default function PhoneApp() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-xl px-3 pt-3">
+      <div className="mx-auto max-w-7xl px-3 sm:px-5 pt-3 lg:pt-5">
         {view === 'month' ? (
-          <>
+          <div className="sm:grid sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22rem] sm:gap-5 sm:items-start">
+            <div>
             <div className="flex items-center justify-between gap-2 mb-2">
               <button type="button" onClick={() => go(-1)} aria-label="חודש קודם" className="w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center">
                 <ChevronRight className="w-5 h-5" />
@@ -190,9 +193,9 @@ export default function PhoneApp() {
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7 gap-1 lg:gap-1.5">
               {WEEKDAYS_SHORT.map((d) => (
-                <div key={d} className="text-center text-xs font-bold text-slate-600 py-1">
+                <div key={d} className="text-center text-xs md:text-sm font-bold text-slate-600 py-1">
                   {d}
                 </div>
               ))}
@@ -209,20 +212,29 @@ export default function PhoneApp() {
                     aria-label={`${dayTitle(c.isoDate)}, ${c.fullHebrewDate}, ${evs.length ? `${evs.length} אירועים` : 'אין אירועים'}`}
                     onClick={() => setSelected(c.isoDate)}
                     style={{ backgroundColor: isSel ? GREEN : theme.pastelDayCells !== false ? pastelFor(c.isoDate) : '#ffffff', borderColor: isToday ? GREEN : 'transparent' }}
-                    className={`h-[58px] rounded-xl border-2 flex flex-col items-center justify-between py-1 ${isSel ? 'text-white' : 'text-slate-900'}`}
+                    className={`min-w-0 min-h-[58px] md:min-h-20 lg:min-h-28 [@media(max-height:500px)]:min-h-[50px] rounded-xl border-2 flex flex-col items-center justify-between lg:justify-start lg:gap-1.5 py-1 lg:p-2 ${isSel ? 'text-white' : 'text-slate-900'}`}
                   >
-                    <span className="text-[15px] font-extrabold leading-none mt-0.5">{c.hDayNumberOnly}</span>
-                    <span className={`text-[11px] font-semibold leading-none ${isSel ? 'text-emerald-100' : 'text-slate-600'}`}>{isoToDate(c.isoDate).getDate()}</span>
-                    <span className="flex gap-0.5 h-1.5" aria-hidden="true">
+                    <span className="text-[15px] md:text-lg font-extrabold leading-none mt-0.5">{c.hDayNumberOnly}</span>
+                    <span className={`text-[11px] md:text-[13px] font-semibold leading-none ${isSel ? 'text-emerald-100' : 'text-slate-600'}`}>{isoToDate(c.isoDate).getDate()}</span>
+                    <span className="flex gap-0.5 h-1.5 lg:hidden" aria-hidden="true">
                       {evs.slice(0, 3).map((e) => (
                         <span key={e.id} className={`w-1.5 h-1.5 rounded-full ${isSel ? 'bg-amber-300' : 'bg-amber-600'}`} />
                       ))}
+                    </span>
+                    <span className="hidden lg:block w-full space-y-1 text-start text-[13px] font-semibold leading-tight" aria-hidden="true">
+                      {evs.slice(0, evs.length > 2 ? 1 : 2).map((e) => (
+                        <span key={e.id} className={`line-clamp-2 break-words rounded-md px-1.5 py-0.5 ${isSel ? 'bg-white/15' : 'bg-amber-100'}`}>
+                          {e.title}
+                        </span>
+                      ))}
+                      {evs.length > 2 && <span className="block px-1.5">ועוד {evs.length - 1}</span>}
                     </span>
                   </button>
                 );
               })}
             </div>
-            <section aria-live="polite" className="mt-4 space-y-2">
+            </div>
+            <section aria-live="polite" className="mt-4 sm:mt-0 space-y-2 [@media(min-width:640px)_and_(min-height:501px)]:sticky top-36 md:top-24">
               <h3 className="text-base font-extrabold">
                 {dayTitle(selected)}, {hebrewDateLabel(selected)} <span className="font-semibold text-slate-600">· {shortDate(selected)}</span>
               </h3>
@@ -234,19 +246,19 @@ export default function PhoneApp() {
               ))}
               {!selectedEvents.length && <p className="rounded-xl bg-white border border-slate-200 px-3 py-4 text-center text-sm font-semibold text-slate-600">אין אירועים ביום זה</p>}
             </section>
-          </>
+          </div>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-extrabold">{showPast ? 'כל האירועים' : 'האירועים הקרובים'}</h2>
               <button type="button" aria-pressed={showPast} onClick={() => setShowPast((v) => !v)} className="min-h-11 px-3 rounded-xl bg-white border border-slate-200 text-sm font-bold">
                 {showPast ? 'הסתר אירועים שעברו' : 'הצג אירועים שעברו'}
               </button>
             </div>
-            <div className="mt-3 space-y-5">
+            <div className="mt-3 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 items-start">
               {groups.map(([day, list]) => (
-                <section key={day} className="space-y-2">
-                  <h3 className="flex items-center gap-2 text-[15px] font-extrabold">
+                <section key={day} className="min-w-0 space-y-2">
+                  <h3 className="flex flex-wrap items-center gap-x-2 text-[15px] font-extrabold">
                     {dayTitle(day)}, {hebrewDateLabel(day)}
                     <span className="font-semibold text-slate-600">· {shortDate(day)}</span>
                     {day === today && (
@@ -260,7 +272,7 @@ export default function PhoneApp() {
                   ))}
                 </section>
               ))}
-              {!groups.length && <p className="rounded-xl bg-white border border-slate-200 px-3 py-6 text-center text-sm font-semibold text-slate-600">אין אירועים קרובים</p>}
+              {!groups.length && <p className="rounded-xl bg-white border border-slate-200 px-3 py-6 text-center text-sm font-semibold text-slate-600 sm:col-span-full">אין אירועים קרובים</p>}
             </div>
           </>
         )}
