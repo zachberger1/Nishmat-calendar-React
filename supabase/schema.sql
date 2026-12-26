@@ -131,6 +131,57 @@ revoke all on function public.calendar_patch_setting(text, jsonb, boolean) from 
 grant execute on function public.calendar_patch_setting(text, jsonb, boolean) to service_role;
 revoke all on function public.calendar_bump_revision() from public, anon, authenticated;
 
+-- ---------- Teacher access (same as add-teachers.sql) ----------------
+
+-- Everyone who signed in on the teachers' page to add events.
+create table if not exists public.calendar_teachers (
+  id            uuid primary key,
+  name          text not null check (char_length(name) between 2 and 60),
+  name_key      text not null unique,
+  created_at    timestamptz not null default now(),
+  last_event_at timestamptz,
+  events_added  integer not null default 0,
+  sign_ins      integer not null default 1,
+  revoked       boolean not null default false
+);
+
+-- The teachers' shared password (only a scrambled copy is kept).
+create table if not exists public.calendar_teacher_password (
+  id         smallint primary key default 1 check (id = 1),
+  hash       text not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Only the server can read or change these.
+alter table public.calendar_teachers enable row level security;
+alter table public.calendar_teacher_password enable row level security;
+revoke all on public.calendar_teachers, public.calendar_teacher_password from anon, authenticated;
+grant select, insert, update, delete on public.calendar_teachers, public.calendar_teacher_password to service_role;
+
+-- ---------- Teacher-only events, private code (same as add-owner.sql) --
+
+alter table public.calendar_events add column if not exists teachers_only boolean not null default false;
+
+-- The private code (only a scrambled copy; never write the code itself in this file).
+create table if not exists public.calendar_owner_code (
+  id         smallint primary key default 1 check (id = 1),
+  hash       text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.calendar_owner_code enable row level security;
+revoke all on public.calendar_owner_code from anon, authenticated;
+grant select, insert, update, delete on public.calendar_owner_code to service_role;
+
+-- The general 4-digit admin code, once changed from the private area. Empty = the server's ADMIN_PIN is used.
+create table if not exists public.calendar_admin_code (
+  id         smallint primary key default 1 check (id = 1),
+  hash       text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.calendar_admin_code enable row level security;
+revoke all on public.calendar_admin_code from anon, authenticated;
+grant select, insert, update, delete on public.calendar_admin_code to service_role;
+
 -- Turn on Realtime for the revision counter.
 do $$
 begin

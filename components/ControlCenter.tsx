@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Smartphone,
   Square,
   Trash2,
   X,
@@ -25,6 +26,8 @@ import { hebrewDateLabel } from '@/lib/hebrew';
 import type { ControlTab, ViewMode } from './Header';
 import DesignPanel, { DESIGN_ZONES, type DesignZone } from './DesignPanel';
 import SlideshowManager from './SlideshowManager';
+import { AdminCodeForm, OwnerGate, OwnerSettings } from './OwnerGate';
+import TeacherAccess from './TeacherAccess';
 
 const TABS: { id: ControlTab; label: string }[] = [
   { id: 'slideshow', label: 'מצגת שקופיות' },
@@ -102,6 +105,7 @@ export default function ControlCenter(p: ControlCenterProps) {
   const [showPast, setShowPast] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [customMinutes, setCustomMinutes] = useState('');
+  const [owner, setOwner] = useState(false); // private code entered on this device
 
   useEffect(() => {
     if (p.isOpen) {
@@ -111,6 +115,17 @@ export default function ControlCenter(p: ControlCenterProps) {
   }, [p.isOpen, p.initialTab, p.initialZone]);
 
   const { onClose, isOpen } = p;
+  useEffect(() => {
+    if (!isOpen) return;
+    let on = true;
+    fetch('/api/owner', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => on && setOwner(d.owner === true))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [isOpen]);
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -155,6 +170,12 @@ export default function ControlCenter(p: ControlCenterProps) {
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span className="hidden sm:inline">הפעל מצגת</span>
                 </button>
+              )}
+              {owner && (
+              <a href="/phone" target="_blank" rel="noopener" aria-label="לוח המורים (נפתח בחלון חדש)" title="לוח המורים" className="h-9 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Smartphone className="w-4 h-4" aria-hidden="true" />
+                <span className="hidden sm:inline">לוח המורים</span>
+              </a>
               )}
               <button type="button" onClick={p.onClose} aria-label="סגור" className="h-9 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
                 <X className="w-4 h-4" />
@@ -319,16 +340,21 @@ export default function ControlCenter(p: ControlCenterProps) {
             />
           )}
 
-          {tab === 'sync_security' && (
+          {tab === 'sync_security' && !owner && <OwnerGate onUnlock={() => setOwner(true)} />}
+          {tab === 'sync_security' && owner && (
             <div className="space-y-3 text-xs">
+              <TeacherAccess onToast={p.onToast} onError={p.onError} />
+              <OwnerSettings onLocked={() => setOwner(false)} onToast={p.onToast} onError={p.onError} />
+
               <section className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2">
                 <h3 className="text-sm font-extrabold flex items-center gap-1.5">
                   <KeyRound className="w-4 h-4 text-blue-600" />
                   הרשאות ניהול (קוד כניסה משותף)
                 </h3>
                 <p className="text-slate-600 font-medium leading-relaxed">
-                  כל מי שיודע את קוד הניהול יכול לערוך את הלוח מכל מכשיר — אין צורך להוסיף משתמשים אחד אחד. את הקוד משנים במשתנה הסביבה <code className="font-mono bg-slate-100 px-1 rounded">ADMIN_PIN</code> בהגדרות השרת (Vercel), וכל הכניסות הקיימות ימשיכו לפעול עד 30 יום או עד נעילה.
+                  כל מי שיודע את קוד הניהול יכול לערוך את הלוח מכל מכשיר — אין צורך להוסיף משתמשים אחד אחד. החלפת הקוד מנתקת מיד את כל מי שכבר נכנס, חוץ מהמכשיר הזה.
                 </p>
+                <AdminCodeForm onToast={p.onToast} onError={p.onError} />
                 <button type="button" onClick={p.onLock} className="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer">
                   <LogOut className="w-4 h-4" />
                   נעל עריכה במכשיר זה

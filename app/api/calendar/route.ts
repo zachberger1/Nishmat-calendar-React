@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     const id = q.get('id');
     const grade = GRADE_CODES[q.get('grade') || 'all'];
     if (!grade) return json({ error: 'כיתה לא מוכרת' }, 400);
-    const s = await readState();
+    const s = await readState(true);
     const events = s.events.filter((e) => (id ? e.id === id : matchesGrade(e.targetClass, grade)));
     if (id && !events.length) return json({ error: 'האירוע לא נמצא' }, 404);
     const name = `ישיבת נשמת התורה${grade === ALL_GRADES ? '' : ` – שיעור ${grade}`}`;

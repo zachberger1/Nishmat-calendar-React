@@ -2,6 +2,7 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { readHash, secretMatches } from './secret';
 
 export const SESSION_COOKIE = 'nishmat_admin';
 const SESSION_DAYS = 30;
@@ -29,24 +30,44 @@ function sign(payload: string): string {
   return createHmac('sha256', secret()).update(payload).digest('base64url');
 }
 
-export function pinMatches(input: string): boolean {
+/** Signature for other cookies (teachers); callers add their own prefix. */
+export const signPayload = sign;
+
+export function clientIp(req: Request): string {
+  return (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('x-real-ip') || 'local';
+}
+
+/** The code changed from the private area (scrambled), or null while ADMIN_PIN is still the one in use. */
+async function savedCode(): Promise<string | null> {
+  try {
+    return await readHash('calendar_admin_code');
+  } catch (e) {
+    // Only a table that was never created means "not changed yet". Any other failure must not bring the old code back.
+    if (/does not exist|Could not find the table/.test(e instanceof Error ? e.message : '')) return null;
+    throw e;
+  }
+}
+
+export async function pinMatches(input: string): Promise<boolean> {
+  const saved = await savedCode();
+  if (saved) return secretMatches(saved, normalizeDigits(input));
   const a = Buffer.from(normalizeDigits(input));
   const b = Buffer.from(normalizeDigits(adminPin()));
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Tokens include a fingerprint of the PIN, so changing ADMIN_PIN logs everyone out. */
-function pinTag(): string {
-  return sign(`pin:${adminPin()}`).slice(0, 12);
+/** Tokens include a fingerprint of the code, so changing it logs everyone out. */
+async function pinTag(): Promise<string> {
+  return sign(`pin:${(await savedCode()) ?? adminPin()}`).slice(0, 12);
 }
 
-export function createSessionToken(): string {
+export async function createSessionToken(): Promise<string> {
   const exp = Date.now() + SESSION_DAYS * 864e5;
-  const payload = `${exp}.${pinTag()}`;
+  const payload = `${exp}.${await pinTag()}`;
   return `${payload}.${sign(payload)}`;
 }
 
-export function verifySessionToken(token: string | undefined): boolean {
+export async function verifySessionToken(token: string | undefined): Promise<boolean> {
   if (!token) return false;
   const parts = token.split('.');
   if (parts.length !== 3) return false;
@@ -55,8 +76,7 @@ export function verifySessionToken(token: string | undefined): boolean {
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
-  if (tag !== pinTag()) return false;
-  return Number(exp) > Date.now();
+  return Number(exp) > Date.now() && tag === (await pinTag());
 }
 
 export async function isAdmin(): Promise<boolean> {
@@ -64,8 +84,8 @@ export async function isAdmin(): Promise<boolean> {
   return verifySessionToken(jar.get(SESSION_COOKIE)?.value);
 }
 
-export function setSessionCookie(res: NextResponse): void {
-  res.cookies.set(SESSION_COOKIE, createSessionToken(), {
+export async function setSessionCookie(res: NextResponse): Promise<void> {
+  res.cookies.set(SESSION_COOKIE, await createSessionToken(), {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',

@@ -33,7 +33,7 @@ async function api<T = Record<string, unknown>>(url: string, init?: RequestInit)
  * so two admins editing different things never overwrite each other.
  * Other screens pick changes up through Supabase Realtime (with polling as a fallback).
  */
-export function useCalendar() {
+export function useCalendar(forTeachers = false) {
   const [state, setState] = useState<CalendarState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -60,7 +60,7 @@ export function useCalendar() {
       return;
     }
     try {
-      const s = await api<CalendarState>('/api/state');
+      const s = await api<CalendarState>(forTeachers ? '/api/state?for=teachers' : '/api/state');
       if (pending.current > 0) {
         refetchQueued.current = true;
         return;
@@ -71,7 +71,7 @@ export function useCalendar() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [forTeachers]);
 
   const checkRevision = useCallback(async () => {
     try {

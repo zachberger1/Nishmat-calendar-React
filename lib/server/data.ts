@@ -16,6 +16,7 @@ interface EventRow {
   target_class: string;
   sort_order: number | null;
   is_important: boolean;
+  teachers_only?: boolean;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,6 +34,7 @@ function rowToEvent(r: EventRow): CalendarEvent {
   };
   if (typeof r.sort_order === 'number') e.sortOrder = r.sort_order;
   if (r.is_important) e.isImportant = true;
+  if (r.teachers_only) e.teachersOnly = true;
   return e;
 }
 
@@ -84,7 +86,8 @@ export function cleanSlide(raw: unknown): { id: string; sort_order: number; data
   return { id, sort_order: sort, data: { ...(s as unknown as Slide), id, sortOrder: sort } };
 }
 
-export async function readState(): Promise<CalendarState> {
+/** Teacher-only events are left out unless asked for, so nothing meant for students can include them by accident. */
+export async function readState(forTeachers = false): Promise<CalendarState> {
   const sb = db();
   const [ev, sl, st, rv] = await Promise.all([
     sb.from('calendar_events').select('*').order('start_date').order('sort_order', { nullsFirst: true }).limit(5000),
@@ -95,7 +98,7 @@ export async function readState(): Promise<CalendarState> {
   for (const r of [ev, sl, st, rv]) if (r.error) throw new Error(r.error.message);
   const settings = Object.fromEntries((st.data ?? []).map((r: { key: string; value: unknown }) => [r.key, r.value]));
   return {
-    events: (ev.data as EventRow[]).map(rowToEvent),
+    events: (ev.data as EventRow[]).filter((r) => forTeachers || !r.teachers_only).map(rowToEvent),
     slides: (sl.data ?? []).map((r: { id: string; sort_order: number; data: Slide }) => ({ ...r.data, id: r.id, sortOrder: r.sort_order })),
     tickerMessage: typeof settings.tickerMessage === 'string' ? settings.tickerMessage : '',
     themeSettings: mergeTheme(settings.themeSettings),
@@ -114,14 +117,14 @@ export async function readRevision(): Promise<number> {
   return Number(data?.revision ?? 0);
 }
 
-export async function upsertEvents(raw: unknown[]): Promise<number> {
+export async function upsertEvents(raw: unknown[], teachersOnly = false): Promise<number> {
   const rows = raw.map(cleanEvent).filter((r): r is EventRow => !!r);
   // De-duplicate ids within one request (last one wins).
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (byId.size === 0) return 0;
   const { error } = await db()
     .from('calendar_events')
-    .upsert(Array.from(byId.values()).map((r) => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'id' });
+    .upsert(Array.from(byId.values()).map((r) => ({ ...r, ...(teachersOnly ? { teachers_only: true } : {}), updated_at: new Date().toISOString() })), { onConflict: 'id' });
   if (error) throw new Error(error.message);
   return byId.size;
 }

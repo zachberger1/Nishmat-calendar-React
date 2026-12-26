@@ -1,14 +1,10 @@
 import { NextResponse } from 'next/server';
 import {
-  checkLockout, clearSessionCookie, isAdmin, pinMatches, recordFailure, recordSuccess, setSessionCookie,
+  checkLockout, clearSessionCookie, clientIp, isAdmin, pinMatches, recordFailure, recordSuccess, setSessionCookie,
 } from '@/lib/server/auth';
 import { NO_STORE, readJson } from '@/lib/server/http';
 
 export const dynamic = 'force-dynamic';
-
-function clientIp(req: Request): string {
-  return (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('x-real-ip') || 'local';
-}
 
 /** GET: is this browser unlocked? */
 export async function GET() {
@@ -26,13 +22,13 @@ export async function POST(req: Request) {
   } catch {
     /* empty */
   }
-  if (!pinMatches(pin)) {
+  if (!(await pinMatches(pin))) {
     const r = recordFailure(ip);
     return NextResponse.json({ ok: false, remaining: r.remaining, lockSeconds: r.lockSeconds }, { status: 401, headers: NO_STORE });
   }
   recordSuccess(ip);
   const res = NextResponse.json({ ok: true }, { headers: NO_STORE });
-  setSessionCookie(res);
+  await setSessionCookie(res);
   return res;
 }
 

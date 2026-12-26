@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, List, LoaderCircle, MessageCircle, Users, WifiOff, X } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Clock, Filter, List, LoaderCircle, LockKeyhole, MessageCircle, Plus, Users, WifiOff, X } from 'lucide-react';
 import { useCalendar } from '@/lib/client/useCalendar';
 import { useOfflineCopy } from '@/lib/client/useOfflineCopy';
 import { groupByDate } from '@/lib/board';
@@ -9,10 +9,14 @@ import { gregorianSpan, hebrewDateLabel, hebrewOf, isoToDate, monthCells, monthL
 import { dayTitle, eventWhatsapp, googleEventUrl, gradeCode, shortDate, weekWhatsapp } from '@/lib/share';
 import { categoryStyle, mergeTheme, pastelFor } from '@/lib/theme';
 import type { CalendarEvent } from '@/lib/types';
+import PhoneSheet from './PhoneSheet';
+import TeacherEventSheet from './TeacherEventSheet';
 
 const PREFS_KEY = 'nishmat_phone_prefs_v1';
 const WEEKDAYS_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const GREEN = '#0f3d2e';
+
+const gradeLabel = (g: string) => (g === ALL_GRADES ? g : `שיעור ${g}`);
 
 function EventCard({ e, colors, onAdd }: { e: CalendarEvent; colors?: Record<string, string>; onAdd: (e: CalendarEvent) => void }) {
   const st = categoryStyle(e.category, colors);
@@ -28,6 +32,12 @@ function EventCard({ e, colors, onAdd }: { e: CalendarEvent; colors?: Record<str
           <Users className="w-3.5 h-3.5" aria-hidden="true" />
           {e.targetClass || 'כלל הישיבה'}
         </span>
+        {e.teachersOnly && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-1.5 py-0.5 text-xs text-white">
+            <LockKeyhole className="w-3 h-3" aria-hidden="true" />
+            למורים בלבד
+          </span>
+        )}
         {e.endDate > e.startDate && (
           <span>
             {shortDate(e.startDate)} – {shortDate(e.endDate)}
@@ -52,33 +62,14 @@ const SHEET_BTN = 'w-full min-h-12 rounded-xl border border-slate-300 bg-white p
 
 /** "Add to calendar" choices: one event, or a live subscription to the whole schedule of a grade. */
 function CalendarSheet({ target, grade, onClose }: { target: CalendarEvent | 'all'; grade: string; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<'' | 'ok' | 'failed'>('');
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-  }, []);
   const feed = `${location.host}/api/calendar?grade=${gradeCode(grade)}`;
   const copy = () =>
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(`https://${feed}`))
       .then(() => setCopied('ok'), () => setCopied('failed'));
   return (
-    <dialog
-      ref={ref}
-      onClose={onClose}
-      onClick={(ev) => ev.target === ev.currentTarget && onClose()}
-      aria-labelledby="cal-sheet-title"
-      className="fixed m-0 mx-auto mt-auto sm:my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-slate-50 p-0 text-slate-900 backdrop:bg-black/50"
-    >
-      <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <h2 id="cal-sheet-title" className="min-w-0 pt-2 text-lg font-extrabold leading-snug break-words">
-            {target === 'all' ? `הוספת הלוח ליומן – ${grade === ALL_GRADES ? grade : `שיעור ${grade}`}` : target.title}
-          </h2>
-          <button type="button" onClick={onClose} aria-label="סגירה" className="w-11 h-11 shrink-0 flex items-center justify-center">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <PhoneSheet title={target === 'all' ? `הוספת הלוח ליומן – ${gradeLabel(grade)}` : target.title} onClose={onClose}>
         {target === 'all' ? (
           <>
             <p className="text-sm font-semibold text-slate-600">הלוח יופיע ביומן שלכם ויתעדכן לבד כשיש שינויים. העדכון עשוי לקחת כמה שעות.</p>
@@ -106,8 +97,7 @@ function CalendarSheet({ target, grade, onClose }: { target: CalendarEvent | 'al
             </a>
           </>
         )}
-      </div>
-    </dialog>
+    </PhoneSheet>
   );
 }
 
@@ -117,12 +107,14 @@ function CalendarSheet({ target, grade, onClose }: { target: CalendarEvent | 'al
  * From 1024px: event names inside the day cells.
  */
 export default function PhoneApp() {
-  const { state: live, error, refresh } = useCalendar();
+  const { state: live, error, refresh } = useCalendar(true);
   const { data: state, online } = useOfflineCopy(live);
   const [adding, setAdding] = useState<CalendarEvent | 'all' | null>(null);
+  const [newEvent, setNewEvent] = useState(false);
   const [today, setToday] = useState(() => toIso(new Date()));
   const [view, setView] = useState<'month' | 'list'>('month');
   const [grade, setGrade] = useState<string>(ALL_GRADES);
+  const filtered = grade !== ALL_GRADES;
   const [month, setMonth] = useState(() => hebrewOf(new Date()));
   const [selected, setSelected] = useState(today);
   const [showPast, setShowPast] = useState(false);
@@ -202,7 +194,7 @@ export default function PhoneApp() {
     setSelected(inThisMonth ? today : monthCells(m.hYear, m.hMonth).find(Boolean)!.isoDate);
   };
   const offline = !online || (!live && !!error);
-  const week = weekWhatsapp(events, today, grade, `${location.origin}/phone`);
+  const week = weekWhatsapp(events.filter((e) => !e.teachersOnly), today, grade, `${location.origin}/phone`);
   const actionBtn = 'flex-1 min-h-11 px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold inline-flex items-center justify-center gap-1.5';
   const actions = (
     <div className="flex flex-wrap gap-2">
@@ -244,12 +236,22 @@ export default function PhoneApp() {
                 </button>
               ))}
             </div>
-          <div role="group" aria-label="סינון לפי כיתה" className="flex flex-wrap gap-1.5 max-[339px]:gap-1 basis-full md:order-2 md:basis-auto md:flex-1 md:max-w-xl">
-            {[ALL_GRADES, ...GRADES].map((g) => (
-              <button key={g} type="button" aria-pressed={grade === g} onClick={() => setGrade(g)} className={`min-h-10 rounded-xl text-sm font-bold whitespace-nowrap ${g === ALL_GRADES ? 'px-3 max-[339px]:px-2 shrink-0' : 'flex-1 min-w-8'} ${grade === g ? 'bg-amber-300 text-slate-900' : 'bg-white/15 text-white'}`}>
-                {g}
-              </button>
-            ))}
+          <div className="flex gap-2 basis-full md:order-2 md:basis-auto md:flex-1 md:max-w-md">
+            <div className={`relative flex-1 min-w-0 rounded-xl ${filtered ? 'bg-amber-300 text-slate-900' : 'bg-white/15 text-white'}`}>
+              <Filter className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" aria-hidden="true" />
+              <select aria-label="סינון לפי כיתה" value={grade} onChange={(e) => setGrade(e.target.value)} className="w-full min-h-11 appearance-none rounded-xl bg-transparent ps-9 pe-9 text-[15px] font-bold cursor-pointer">
+                {[ALL_GRADES, ...GRADES].map((g) => (
+                  <option key={g} value={g} className="bg-white text-slate-900">
+                    {gradeLabel(g)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 w-4 h-4" aria-hidden="true" />
+            </div>
+            <button type="button" onClick={() => setNewEvent(true)} className="shrink-0 min-h-11 px-3 rounded-xl bg-white text-slate-900 text-[15px] font-bold inline-flex items-center gap-1.5">
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              הוספת אירוע
+            </button>
           </div>
         </div>
       </header>
@@ -260,6 +262,18 @@ export default function PhoneApp() {
             <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
             אין חיבור. מוצג הלוח שנשמר ב-{new Date(state.savedAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}
           </p>
+        )}
+        {filtered && (
+          <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 ps-3 pe-1 text-sm">
+            <p className="min-w-0 py-2">
+              <strong>מסונן לפי {gradeLabel(grade)}</strong>
+              <span className="font-semibold text-slate-600"> · כולל אירועים של כלל הישיבה</span>
+            </p>
+            <button type="button" onClick={() => setGrade(ALL_GRADES)} className="shrink-0 min-h-11 px-2 inline-flex items-center gap-1 font-bold text-emerald-800">
+              <X className="w-4 h-4" aria-hidden="true" />
+              ביטול
+            </button>
+          </div>
         )}
         {view === 'month' ? (
           <div className="sm:grid sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22rem] sm:gap-5 sm:items-start">
@@ -369,6 +383,19 @@ export default function PhoneApp() {
           </>
         )}
       </div>
+      {newEvent && (
+        <TeacherEventSheet
+          date={view === 'month' ? selected : today}
+          targetClass={filtered ? gradeLabel(grade) : 'כלל הישיבה'}
+          theme={theme}
+          onAdded={(d) => {
+            refresh();
+            setMonth(hebrewOf(isoToDate(d)));
+            setSelected(d);
+          }}
+          onClose={() => setNewEvent(false)}
+        />
+      )}
       {adding && <CalendarSheet target={adding} grade={grade} onClose={() => setAdding(null)} />}
     </main>
   );

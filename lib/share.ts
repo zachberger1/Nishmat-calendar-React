@@ -36,7 +36,7 @@ export function eventWhatsapp(e: CalendarEvent): string {
     end > e.startDate
       ? `${dayTitle(e.startDate)}, ${hebrewDateLabel(e.startDate)} (${shortDate(e.startDate)}) עד ${dayTitle(end)}, ${hebrewDateLabel(end)} (${shortDate(end)})`
       : `${dayTitle(e.startDate)}, ${hebrewDateLabel(e.startDate)} (${shortDate(e.startDate)})`;
-  return whatsappUrl([bold(e.title), `תאריך: ${date}`, `שעה: ${e.timeOfDay || 'כל היום'}`, `עבור: ${e.targetClass || 'כלל הישיבה'}`].join('\n'));
+  return whatsappUrl([bold(e.title), `תאריך: ${date}`, `שעה: ${e.timeOfDay || 'כל היום'}`, `עבור: ${e.targetClass || 'כלל הישיבה'}`, ...(e.teachersOnly ? ['למורים בלבד'] : [])].join('\n'));
 }
 
 /** The next 7 days, today included. Null when there is nothing to share. */

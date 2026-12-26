@@ -11,6 +11,8 @@ export interface CalendarEvent {
   targetClass: string;
   sortOrder?: number;
   isImportant?: boolean;
+  /** Never sent to the students' board; only the teachers' page gets these. */
+  teachersOnly?: boolean;
 }
 
 export interface SlotOverride {
@@ -55,6 +57,17 @@ export interface Slide {
   transitionEffect?: string;
   enabled?: boolean;
   sortOrder?: number;
+}
+
+/** A teacher who signed in to add events (admin list). */
+export interface TeacherInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastEventAt: string | null;
+  eventsAdded: number;
+  signIns: number;
+  revoked: boolean;
 }
 
 export interface CalendarState {
